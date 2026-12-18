@@ -38,15 +38,17 @@ workflows:
             sed -i.bak -E 's/targetSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/targetSdk = 36/g' "$KTS_FILE"
             grep -E "compileSdk|targetSdk" "$KTS_FILE" || true
           elif [ -f "$GROOVY_FILE" ]; then
-            sed -i.bak -E 's/(compileSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
-            sed -i.bak -E 's/(targetSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
+            sed -i.bak -E 's/(compileSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/^/g' "$GROOVY_FILE"
+            sed -i.bak -E 's/(targetSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/^/g' "$GROOVY_FILE"
             grep -E "compileSdk|targetSdk" "$GROOVY_FILE" || true
           fi
-      - name: Get Flutter dependencies
+      - name: Get and upgrade Flutter dependencies
         script: |
           set -e
           cd "$PROJECT_DIR"
+          rm -f pubspec.lock
           flutter pub get
+          flutter pub upgrade file_picker || true
       - name: Analyze Dart code
         script: |
           set -e
@@ -87,13 +89,22 @@ workflows:
             exit 1
           fi
           echo "PROJECT_DIR=$PROJECT_DIR" >> $CM_ENV
-      - name: Ensure Web platform files and SQLite web binaries
+      - name: Ensure Web platform files exist
         script: |
           set -e
           cd "$PROJECT_DIR"
           if [ ! -d "web" ]; then
             flutter create --platforms=web .
           fi
+      - name: Get Flutter dependencies
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          flutter pub get
+      - name: Copy SQLite web binaries
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
           PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
           SQLITE_WASM=$(find "$PUB_CACHE_DIR" -name "sqlite3.wasm" 2>/dev/null | head -n 1 || true)
           SQFLITE_SW=$(find "$PUB_CACHE_DIR" -name "sqflite_sw.js" 2>/dev/null | head -n 1 || true)
@@ -103,11 +114,6 @@ workflows:
           if [ -n "$SQFLITE_SW" ]; then
             cp -f "$SQFLITE_SW" web/
           fi
-      - name: Get Flutter dependencies
-        script: |
-          set -e
-          cd "$PROJECT_DIR"
-          flutter pub get
       - name: Build Flutter Web release
         script: |
           set -e

@@ -27,6 +27,30 @@ workflows:
           if [ ! -d "android" ]; then
             flutter create --platforms=android .
           fi
+      - name: Force Android compileSdk 36
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          KTS_FILE="android/app/build.gradle.kts"
+          GROOVY_FILE="android/app/build.gradle"
+          if [ -f "$KTS_FILE" ]; then
+            python3 - <<'PY'
+from pathlib import Path
+import re
+
+p = Path("android/app/build.gradle.kts")
+text = p.read_text(encoding="utf-8")
+text = re.sub(r"compileSdk\s*=\s*[^\r\n]+", "compileSdk = 36", text)
+text = re.sub(r"targetSdk\s*=\s*[^\r\n]+", "targetSdk = 36", text)
+p.write_text(text, encoding="utf-8")
+for line in text.splitlines():
+    if "compileSdk" in line or "targetSdk" in line:
+        print(" ", line)
+PY
+          elif [ -f "$GROOVY_FILE" ]; then
+            sed -i.bak -E 's/(compileSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
+            sed -i.bak -E 's/(targetSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
+          fi
       - name: Get Flutter dependencies
         script: |
           set -e

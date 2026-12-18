@@ -1,0 +1,123 @@
+
+import 'package:flutter/material.dart';
+import '../../data/app_database.dart';
+import '../../services/accounting_service.dart';
+
+class TransactionEntryScreen extends StatefulWidget {
+  const TransactionEntryScreen({super.key});
+  @override State<TransactionEntryScreen> createState() => _TransactionEntryScreenState();
+}
+class _TransactionEntryScreenState extends State<TransactionEntryScreen> {
+  final form = GlobalKey<FormState>();
+  final description = TextEditingController();
+  final amount = TextEditingController();
+  final rate = TextEditingController(text: '1');
+  final date = TextEditingController(text: DateTime.now().toIso8601String().substring(0,10));
+  List<Map<String,Object?>> projects = [];
+  List<Map<String,Object?>> periods = [];
+  String? projectId, periodId;
+  String currency = 'YER', type = 'expense';
+  bool loading = true, saving = false;
+
+  @override void initState() { super.initState(); _load(); }
+  @override void dispose() { description.dispose(); amount.dispose(); rate.dispose(); date.dispose(); super.dispose(); }
+
+  Future<void> _load() async {
+    final db = await AppDatabase.instance.database;
+    final data = await db.query('projects', where: 'status = ?', whereArgs: ['active'], orderBy: 'name');
+    if (!mounted) return;
+    setState(() { projects = data; projectId = data.isNotEmpty ? data.first['id'] as String : null;
+      if (projectId != null) currency = data.first['base_currency_code'] as String; loading = false; });
+    await _loadPeriods();
+  }
+
+  Future<void> _loadPeriods() async {
+    if (projectId == null) return;
+    final db = await AppDatabase.instance.database;
+    final data = await db.query('project_periods', where: 'project_id = ? AND status != ?',
+      whereArgs: [projectId, 'closed'], orderBy: 'period_no DESC');
+    if (!mounted) return;
+    setState(() { periods = data; periodId = data.isNotEmpty ? data.first['id'] as String : null; });
+  }
+
+  Future<void> _save() async {
+    if (!form.currentState!.validate()) return;
+    if (projectId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('أنشئ مشروعاً أولاً')));
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await AccountingService().recordCashTransaction(
+        projectId: projectId!, periodId: periodId,
+        date: DateTime.parse(date.text.trim()), type: type,
+        description: description.text.trim(),
+        amount: double.parse(amount.text.trim()),
+        currencyCode: currency,
+        exchangeRateToBase: double.parse(rate.text.trim()),
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ الحركة وترحيل قيدها المحاسبي')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('لم يتم الحفظ: $e')));
+    } finally { if (mounted) setState(() => saving = false); }
+  }
+
+  @override Widget build(BuildContext context) {
+    if (loading) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return Scaffold(
+      appBar: AppBar(title: const Text('تسجيل حركة مالية')),
+      body: projects.isEmpty
+        ? const Center(child: Text('لا يوجد مشروع. أنشئ مشروعاً أولاً من شاشة المشاريع.'))
+        : Form(key: form, child: ListView(padding: const EdgeInsets.all(16), children: [
+          DropdownButtonFormField<String>(
+            value: projectId, decoration: const InputDecoration(labelText: 'المشروع', border: OutlineInputBorder()),
+            items: projects.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text('${p['name']}'))).toList(),
+            onChanged: (v) async {
+              setState(() { projectId = v; periodId = null; periods = []; });
+              final selected = projects.firstWhere((p) => p['id'] == v);
+              setState(() { currency = selected['base_currency_code'] as String; rate.text = '1'; });
+              await _loadPeriods();
+            },
+          ),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: periodId, decoration: const InputDecoration(labelText: 'التصفية (اختياري)', border: OutlineInputBorder()),
+            items: periods.map((p) => DropdownMenuItem(value: p['id'] as String, child: Text('رقم ${p['period_no']} • ${p['start_date']} إلى ${p['end_date']}'))).toList(),
+            onChanged: (v) => setState(() => periodId = v),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(controller: date, decoration: const InputDecoration(labelText: 'التاريخ YYYY-MM-DD', border: OutlineInputBorder()),
+            validator: (v) { if (v == null || DateTime.tryParse(v) == null) return 'أدخل تاريخاً صحيحاً'; return null; }),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: type, decoration: const InputDecoration(labelText: 'نوع الحركة', border: OutlineInputBorder()),
+            items: const [DropdownMenuItem(value:'expense',child:Text('مصروف نقدي')),
+              DropdownMenuItem(value:'income',child:Text('إيراد نقدي'))],
+            onChanged: (v) => setState(() => type = v ?? 'expense'),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(controller: description, decoration: const InputDecoration(labelText: 'البيان', border: OutlineInputBorder()),
+            validator: (v) => v == null || v.trim().isEmpty ? 'البيان مطلوب' : null),
+          const SizedBox(height: 12),
+          TextFormField(controller: amount, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'المبلغ', border: OutlineInputBorder()),
+            validator: (v) { final n = double.tryParse(v ?? ''); return n == null || n <= 0 ? 'أدخل مبلغاً صحيحاً' : null; }),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            value: currency, decoration: const InputDecoration(labelText: 'عملة الحركة', border: OutlineInputBorder()),
+            items: const [DropdownMenuItem(value:'YER',child:Text('ريال يمني')),DropdownMenuItem(value:'SAR',child:Text('ريال سعودي')),DropdownMenuItem(value:'USD',child:Text('دولار أمريكي'))],
+            onChanged: (v) => setState(() { currency = v ?? 'YER'; if (currency == projects.firstWhere((p) => p['id'] == projectId)['base_currency_code']) rate.text = '1'; }),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(controller: rate, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'سعر الصرف إلى عملة المشروع الأساسية', border: OutlineInputBorder()),
+            validator: (v) { final n = double.tryParse(v ?? ''); return n == null || n <= 0 ? 'أدخل سعر صرف أكبر من صفر' : null; }),
+          const SizedBox(height: 20),
+          FilledButton.icon(onPressed: saving ? null : _save, icon: const Icon(Icons.save),
+            label: Text(saving ? 'جارٍ الحفظ...' : 'حفظ وترحيل القيد')),
+        ])),
+    );
+  }
+}

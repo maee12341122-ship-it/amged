@@ -12,6 +12,24 @@ class AppDatabase {
   static final AppDatabase instance = AppDatabase._();
   Database? _db;
 
+  static const String _syncQueueSql = '''
+    CREATE TABLE IF NOT EXISTS sync_queue (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      table_name TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      operation TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      last_error TEXT
+    );
+  ''';
+
+  static const String _syncQueueIndexSql = '''
+    CREATE INDEX IF NOT EXISTS idx_sync_queue_table_record
+      ON sync_queue (table_name, record_id);
+  ''';
+
   Future<Database> get database async {
     if (_db != null) return _db!;
 
@@ -30,13 +48,26 @@ class AppDatabase {
 
     _db = await openDatabase(
       dbPath,
-      version: 1,
+      version: 2,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         final sql = await rootBundle.loadString('database/schema.sql');
         for (final statement in _splitSql(sql)) {
           await db.execute(statement);
         }
+        await db.execute(_syncQueueSql);
+        await db.execute(_syncQueueIndexSql);
+      },
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(_syncQueueSql);
+          await db.execute(_syncQueueIndexSql);
+        }
+      },
+      onOpen: (db) async {
+        await db.execute('PRAGMA foreign_keys = ON');
+        await db.execute(_syncQueueSql);
+        await db.execute(_syncQueueIndexSql);
       },
     );
     return _db!;

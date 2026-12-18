@@ -289,7 +289,7 @@ class AccountingService {
     return id;
   }
 
-  Future<List>> trialBalance(
+  Future<List<Map<String, Object?>>> trialBalance(
     String projectId, {
     DateTime? from,
     DateTime? to,
@@ -319,7 +319,7 @@ class AccountingService {
     ''', args);
   }
 
-  Future> journalTotals(String projectId) async {
+  Future<Map<String, double>> journalTotals(String projectId) async {
     final db = await AppDatabase.instance.database;
     final rows = await db.rawQuery('''
       SELECT COALESCE(SUM(jl.base_debit),0) AS debit,

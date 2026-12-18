@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 import '../data/app_database.dart';
+import 'sync_service.dart';
 
 class AccountingService {
   /// Creates a transaction and its double-entry journal in one SQLite transaction.
@@ -35,6 +36,13 @@ class AccountingService {
     final counterAccount = type == 'expense'
         ? (expenseAccountId ?? 'a510')
         : (revenueAccountId ?? 'a410');
+    final transactionType = type == 'expense' ? 'expense' : 'income';
+    final debitAccount = type == 'expense' ? counterAccount : cashAccount;
+    final creditAccount = type == 'expense' ? cashAccount : counterAccount;
+    final trimmedDesc = description.trim();
+    final postedAt = DateTime.now().toIso8601String();
+
+    late final int entryNo;
 
     await db.transaction((txn) async {
       final project = await txn.query(
@@ -94,7 +102,7 @@ class AccountingService {
         'SELECT COALESCE(MAX(entry_no), 0) + 1 AS n FROM journal_entries WHERE project_id = ?',
         [projectId],
       );
-      final entryNo = (nextEntry.first['n'] as int?) ?? 1;
+      entryNo = (nextEntry.first['n'] as int?) ?? 1;
       await txn.insert('journal_entries', {
         'id': journalId,
         'project_id': projectId,
@@ -102,14 +110,13 @@ class AccountingService {
         'period_id': periodId,
         'entry_no': entryNo,
         'entry_date': dateText,
-        'description': description.trim(),
+        'description': trimmedDesc,
         'source_type': 'transaction',
         'source_id': id,
         'status': 'draft',
       });
 
       // 2) Insert transactions after journal_entries exists.
-      final transactionType = type == 'expense' ? 'expense' : 'income';
       await txn.insert('transactions', {
         'id': id,
         'project_id': projectId,
@@ -117,7 +124,7 @@ class AccountingService {
         'period_id': periodId,
         'transaction_date': dateText,
         'transaction_type': transactionType,
-        'description': description.trim(),
+        'description': trimmedDesc,
         'party_id': partyId,
         'currency_code': currencyCode,
         'amount': amount,
@@ -130,16 +137,13 @@ class AccountingService {
       });
 
       // 3) Insert double-entry lines.
-      final debitAccount = type == 'expense' ? counterAccount : cashAccount;
-      final creditAccount = type == 'expense' ? cashAccount : counterAccount;
-
       await txn.insert('journal_lines', {
         'id': '${journalId}_1',
         'journal_entry_id': journalId,
         'line_no': 1,
         'account_id': debitAccount,
         'party_id': partyId,
-        'description': description.trim(),
+        'description': trimmedDesc,
         'currency_code': currencyCode,
         'debit': type == 'expense' ? amount : 0,
         'credit': type == 'income' ? amount : 0,
@@ -153,7 +157,7 @@ class AccountingService {
         'line_no': 2,
         'account_id': creditAccount,
         'party_id': partyId,
-        'description': description.trim(),
+        'description': trimmedDesc,
         'currency_code': currencyCode,
         'debit': type == 'income' ? amount : 0,
         'credit': type == 'expense' ? amount : 0,
@@ -178,7 +182,7 @@ class AccountingService {
         'journal_entries',
         {
           'status': 'posted',
-          'posted_at': DateTime.now().toIso8601String(),
+          'posted_at': postedAt,
         },
         where: 'id = ?',
         whereArgs: [journalId],
@@ -193,6 +197,95 @@ class AccountingService {
             '{"type":"$transactionType","amount":$amount,"currency":"$currencyCode","baseAmount":$baseAmount}',
       });
     });
+
+    // Enqueue for Offline-First sync in FK-safe order after local commit.
+    try {
+      await SyncService.instance.enqueue(
+        tableName: 'journal_entries',
+        recordId: journalId,
+        operation: 'upsert',
+        payload: {
+          'id': journalId,
+          'project_id': projectId,
+          'phase_id': phaseId,
+          'period_id': periodId,
+          'entry_no': entryNo,
+          'entry_date': dateText,
+          'description': trimmedDesc,
+          'source_type': 'transaction',
+          'source_id': id,
+          'status': 'posted',
+          'posted_at': postedAt,
+        },
+      );
+
+      await SyncService.instance.enqueue(
+        tableName: 'transactions',
+        recordId: id,
+        operation: 'upsert',
+        payload: {
+          'id': id,
+          'project_id': projectId,
+          'phase_id': phaseId,
+          'period_id': periodId,
+          'transaction_date': dateText,
+          'transaction_type': transactionType,
+          'description': trimmedDesc,
+          'party_id': partyId,
+          'currency_code': currencyCode,
+          'amount': amount,
+          'exchange_rate': exchangeRateToBase,
+          'base_amount': baseAmount,
+          'payment_account_id': cashAccount,
+          'expense_account_id': counterAccount,
+          'journal_entry_id': journalId,
+          'reference_no': referenceNo,
+        },
+      );
+
+      await SyncService.instance.enqueue(
+        tableName: 'journal_lines',
+        recordId: '${journalId}_1',
+        operation: 'upsert',
+        payload: {
+          'id': '${journalId}_1',
+          'journal_entry_id': journalId,
+          'line_no': 1,
+          'account_id': debitAccount,
+          'party_id': partyId,
+          'description': trimmedDesc,
+          'currency_code': currencyCode,
+          'debit': type == 'expense' ? amount : 0,
+          'credit': type == 'income' ? amount : 0,
+          'exchange_rate': exchangeRateToBase,
+          'base_debit': type == 'expense' ? baseAmount : 0,
+          'base_credit': type == 'income' ? baseAmount : 0,
+        },
+      );
+
+      await SyncService.instance.enqueue(
+        tableName: 'journal_lines',
+        recordId: '${journalId}_2',
+        operation: 'upsert',
+        payload: {
+          'id': '${journalId}_2',
+          'journal_entry_id': journalId,
+          'line_no': 2,
+          'account_id': creditAccount,
+          'party_id': partyId,
+          'description': trimmedDesc,
+          'currency_code': currencyCode,
+          'debit': type == 'income' ? amount : 0,
+          'credit': type == 'expense' ? amount : 0,
+          'exchange_rate': exchangeRateToBase,
+          'base_debit': type == 'income' ? baseAmount : 0,
+          'base_credit': type == 'expense' ? baseAmount : 0,
+        },
+      );
+    } catch (_) {
+      // Keep local commit intact; queue retries on next sync.
+    }
+
     return id;
   }
 

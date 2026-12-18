@@ -27,7 +27,7 @@ workflows:
           if [ ! -d "android" ]; then
             flutter create --platforms=android .
           fi
-      - name: Force Android compileSdk 36
+      - name: Force Android compileSdk 36 on app and subprojects
         script: |
           set -e
           cd "$PROJECT_DIR"
@@ -41,6 +41,45 @@ workflows:
             sed -i.bak -E 's/(compileSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
             sed -i.bak -E 's/(targetSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
             grep -E "compileSdk|targetSdk" "$GROOVY_FILE" || true
+          fi
+
+          if [ -f "android/build.gradle.kts" ] && ! grep -q "FORCE_COMPILE_SDK_36" "android/build.gradle.kts"; then
+            cat <<'EOF' >> "android/build.gradle.kts"
+
+// FORCE_COMPILE_SDK_36
+subprojects {
+    afterEvaluate {
+        val ext = extensions.findByName("android")
+        if (ext != null) {
+            try {
+                val setCompileSdk = ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType)
+                setCompileSdk.invoke(ext, 36)
+            } catch (_: Exception) {
+                try {
+                    val setCompileSdkVersion = ext.javaClass.getMethod("setCompileSdkVersion", Int::class.javaPrimitiveType)
+                    setCompileSdkVersion.invoke(ext, 36)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+}
+EOF
+          fi
+
+          if [ -f "android/build.gradle" ] && ! grep -q "FORCE_COMPILE_SDK_36" "android/build.gradle"; then
+            cat <<'EOF' >> "android/build.gradle"
+
+// FORCE_COMPILE_SDK_36
+subprojects {
+    afterEvaluate {
+        if (it.hasProperty("android")) {
+            it.android {
+                compileSdkVersion 36
+            }
+        }
+    }
+}
+EOF
           fi
       - name: Get Flutter dependencies
         script: |
@@ -56,6 +95,7 @@ workflows:
         script: |
           set -e
           cd "$PROJECT_DIR"
+          flutter clean
           flutter build apk --release
     artifacts:
       - "**/build/app/outputs/flutter-apk/*.apk"

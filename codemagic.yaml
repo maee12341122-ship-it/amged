@@ -38,8 +38,8 @@ workflows:
             sed -i.bak -E 's/targetSdk[[:space:]]*=[[:space:]]*[^[:space:]]+/targetSdk = 36/g' "$KTS_FILE"
             grep -E "compileSdk|targetSdk" "$KTS_FILE" || true
           elif [ -f "$GROOVY_FILE" ]; then
-            sed -i.bak -E 's/(compileSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/^/g' "$GROOVY_FILE"
-            sed -i.bak -E 's/(targetSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/^/g' "$GROOVY_FILE"
+            sed -i.bak -E 's/(compileSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
+            sed -i.bak -E 's/(targetSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
             grep -E "compileSdk|targetSdk" "$GROOVY_FILE" || true
           fi
       - name: Get and upgrade Flutter dependencies
@@ -59,7 +59,9 @@ workflows:
           set -e
           cd "$PROJECT_DIR"
           flutter clean
-          flutter build apk --release
+          flutter build apk --release \
+            --dart-define=SUPABASE_URL="${SUPABASE_URL:-}" \
+            --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-}"
     artifacts:
       - "**/build/app/outputs/flutter-apk/*.apk"
     publishing:
@@ -100,6 +102,7 @@ workflows:
         script: |
           set -e
           cd "$PROJECT_DIR"
+          rm -f pubspec.lock
           flutter pub get
       - name: Copy SQLite web binaries
         script: |
@@ -118,7 +121,9 @@ workflows:
         script: |
           set -e
           cd "$PROJECT_DIR"
-          flutter build web --release
+          flutter build web --release \
+            --dart-define=SUPABASE_URL="${SUPABASE_URL:-}" \
+            --dart-define=SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-}"
     artifacts:
       - "**/build/web/**"
     publishing:

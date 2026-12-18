@@ -33,11 +33,9 @@ class BackupService {
     );
     if (picked.isEmpty) return;
     final platformFile = picked.first;
-    final bytes = platformFile.bytes ??
-        (platformFile.path != null
-            ? await File(platformFile.path!).readAsBytes()
-            : null);
-    if (bytes == null) return;
+    final filePath = platformFile.path;
+    if (filePath == null || filePath.isEmpty) return;
+    final bytes = await File(filePath).readAsBytes();
     final dir = await getApplicationDocumentsDirectory();
     final target = File(p.join(dir.path, 'muqawala_accounting.db'));
     await AppDatabase.instance.close();

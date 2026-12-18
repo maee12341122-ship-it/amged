@@ -1,27 +1,26 @@
 name: muqawala_accounting
-description: Offline-first contracting accounting app for Android and Windows.
-publish_to: 'none'
+description: نظام محاسبة المقاولات المحلي
+publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: ">=3.14.0 <4.0.0"
 
 dependencies:
   flutter:
     sdk: flutter
-  cupertino_icons: ^1.0.8
-  sqflite: ^2.4.1
-  sqflite_common_ffi: ^2.3.4+4
+  cupertino_icons: ^1.0.9
+  sqflite: ^2.4.7
+  sqflite_common_ffi: ^2.4.8
   sqflite_common_ffi_web: ^1.3.2
-  path: ^1.9.0
-  path_provider: ^2.1.5
-  intl: ^0.20.2
-  pdf: ^3.11.3
-  printing: ^5.14.2
+  path: ^1.9.1
+  path_provider: ^2.1.7
+  intl: ^0.20.3
   excel: ^4.0.6
-  file_picker: ^8.1.7
+  pdf: ^3.12.0
+  printing: ^5.14.3
   share_plus: ^10.1.4
-  archive: ^3.6.1
+  file_picker: ^13.6.3
 
 dev_dependencies:
   flutter_test:
@@ -32,3 +31,4 @@ flutter:
   uses-material-design: true
   assets:
     - database/schema.sql
+    - database/migration_v3.sql

@@ -11,7 +11,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
   final service = PartiesService();
   String type = '';
   String search = '';
-  late Future<List>> future;
+  late Future<List<Map<String, Object?>>> future;
 
   @override
   void initState() {
@@ -82,7 +82,7 @@ class _PartiesScreenState extends State<PartiesScreen> {
               ),
             ),
             Expanded(
-              child: FutureBuilder<List>>(
+              child: FutureBuilder<List<Map<String, Object?>>>(
                 future: future,
                 builder: (_, s) {
                   if (!s.hasData) {

@@ -27,7 +27,7 @@ workflows:
           if [ ! -d "android" ]; then
             flutter create --platforms=android .
           fi
-      - name: Force Android compileSdk 36 on app and subprojects
+      - name: Set Android compileSdk 36 in app build.gradle
         script: |
           set -e
           cd "$PROJECT_DIR"
@@ -41,14 +41,6 @@ workflows:
             sed -i.bak -E 's/(compileSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
             sed -i.bak -E 's/(targetSdk(Version)?[[:space:]]*(=|[[:space:]]+))[0-9]+/\136/g' "$GROOVY_FILE"
             grep -E "compileSdk|targetSdk" "$GROOVY_FILE" || true
-          fi
-
-          if [ -f "android/build.gradle.kts" ] && ! grep -q "FORCE_COMPILE_SDK_36" "android/build.gradle.kts"; then
-            printf '\n// FORCE_COMPILE_SDK_36\nsubprojects {\n    afterEvaluate {\n        val ext = extensions.findByName("android")\n        if (ext != null) {\n            try {\n                val setCompileSdk = ext.javaClass.getMethod("setCompileSdk", Int::class.javaPrimitiveType)\n                setCompileSdk.invoke(ext, 36)\n            } catch (_: Exception) {\n                try {\n                    val setCompileSdkVersion = ext.javaClass.getMethod("setCompileSdkVersion", Int::class.javaPrimitiveType)\n                    setCompileSdkVersion.invoke(ext, 36)\n                } catch (_: Exception) {}\n            }\n        }\n    }\n}\n' >> "android/build.gradle.kts"
-          fi
-
-          if [ -f "android/build.gradle" ] && ! grep -q "FORCE_COMPILE_SDK_36" "android/build.gradle"; then
-            printf '\n// FORCE_COMPILE_SDK_36\nsubprojects {\n    afterEvaluate {\n        if (it.hasProperty("android")) {\n            it.android {\n                compileSdkVersion 36\n            }\n        }\n    }\n}\n' >> "android/build.gradle"
           fi
       - name: Get Flutter dependencies
         script: |

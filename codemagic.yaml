@@ -1,0 +1,108 @@
+workflows:
+  android-apk-workflow:
+    name: Android APK Build
+    max_build_duration: 60
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Check project structure and enter Flutter root
+        script: |
+          set -e
+          ls -la
+          if [ -f "pubspec.yaml" ]; then
+            PROJECT_DIR="."
+          elif [ -f "muqawala_accounting_v1/pubspec.yaml" ]; then
+            PROJECT_DIR="muqawala_accounting_v1"
+          else
+            echo "pubspec.yaml not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $CM_ENV
+      - name: Ensure Android platform files exist
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          if [ ! -d "android" ]; then
+            flutter create --platforms=android .
+          fi
+      - name: Get Flutter dependencies
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          flutter pub get
+      - name: Analyze Dart code
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          flutter analyze || true
+      - name: Build Android release APK
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          flutter build apk --release
+    artifacts:
+      - "**/build/app/outputs/flutter-apk/*.apk"
+    publishing:
+      email:
+        recipients:
+          - saeed5644466@gmail.com
+        notify:
+          success: true
+          failure: true
+
+  web-build-workflow:
+    name: Flutter Web Build
+    max_build_duration: 60
+    environment:
+      flutter: stable
+    scripts:
+      - name: Check project structure and enter Flutter root
+        script: |
+          set -e
+          ls -la
+          if [ -f "pubspec.yaml" ]; then
+            PROJECT_DIR="."
+          elif [ -f "muqawala_accounting_v1/pubspec.yaml" ]; then
+            PROJECT_DIR="muqawala_accounting_v1"
+          else
+            echo "pubspec.yaml not found"
+            exit 1
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $CM_ENV
+      - name: Ensure Web platform files and SQLite web binaries
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          if [ ! -d "web" ]; then
+            flutter create --platforms=web .
+          fi
+          PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
+          SQLITE_WASM=$(find "$PUB_CACHE_DIR" -name "sqlite3.wasm" 2>/dev/null | head -n 1 || true)
+          SQFLITE_SW=$(find "$PUB_CACHE_DIR" -name "sqflite_sw.js" 2>/dev/null | head -n 1 || true)
+          if [ -n "$SQLITE_WASM" ]; then
+            cp -f "$SQLITE_WASM" web/
+          fi
+          if [ -n "$SQFLITE_SW" ]; then
+            cp -f "$SQFLITE_SW" web/
+          fi
+      - name: Get Flutter dependencies
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          flutter pub get
+      - name: Build Flutter Web release
+        script: |
+          set -e
+          cd "$PROJECT_DIR"
+          flutter build web --release
+    artifacts:
+      - "**/build/web/**"
+    publishing:
+      email:
+        recipients:
+          - saeed5644466@gmail.com
+        notify:
+          success: true
+          failure: true

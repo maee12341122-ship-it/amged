@@ -1,4 +1,3 @@
-
 import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -14,13 +13,13 @@ class BackupService {
     if (!await source.exists()) throw StateError('ملف قاعدة البيانات غير موجود');
     final backupDir = Directory(p.join(dir.path, 'backups'));
     await backupDir.create(recursive: true);
-    final stamp = DateTime.now().toIso8601String().replaceAll(':','-');
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-');
     return source.copy(p.join(backupDir.path, 'muqawala_backup_$stamp.db'));
   }
 
   Future<void> exportBackup() async {
     final file = await createBackup();
-    await FilePicker.platform.saveFile(
+    await FilePicker.saveFile(
       dialogTitle: 'حفظ النسخة الاحتياطية',
       fileName: p.basename(file.path),
       bytes: await file.readAsBytes(),
@@ -28,8 +27,10 @@ class BackupService {
   }
 
   Future<void> restoreBackup() async {
-    final picked = await FilePicker.platform.pickFiles(
-      type: FileType.custom, allowedExtensions: ['db'], withData: true,
+    final picked = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['db'],
+      withData: true,
     );
     if (picked == null || picked.files.single.bytes == null) return;
     final bytes = picked.files.single.bytes!;
@@ -42,7 +43,7 @@ class BackupService {
     final header = await temp.open(mode: FileMode.read);
     final signature = await header.read(16);
     await header.close();
-    if (String.fromCharCodes(signature) != 'SQLite format 3\\u0000') {
+    if (String.fromCharCodes(signature) != 'SQLite format 3\u0000') {
       await temp.delete();
       throw FormatException('الملف المحدد ليس قاعدة SQLite صحيحة');
     }

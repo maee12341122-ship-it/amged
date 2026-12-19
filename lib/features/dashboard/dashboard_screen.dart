@@ -6,6 +6,7 @@ import '../transactions/transaction_entry_screen.dart';
 import '../projects/projects_screen.dart';
 import '../parties/parties_screen.dart';
 import '../reports/reports_screen.dart';
+import '../rates/worker_rates_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -156,6 +157,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       context,
                       MaterialPageRoute(builder: (_) => const ProjectsScreen()),
                     ).then((_) => _load()),
+                  ),
+                ),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.engineering),
+                    title: const Text('أسعار اليومية (إعدادات المشرف)'),
+                    subtitle: const Text('عامل، صباب، مساعد بناء، بناء، معلم...'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const WorkerRatesScreen()),
+                    ),
                   ),
                 ),
                 _menu(

@@ -30,6 +30,44 @@ class AppDatabase {
       ON sync_queue (table_name, record_id);
   ''';
 
+  static const String _workerRatesSql = '''
+    CREATE TABLE IF NOT EXISTS worker_rates (
+      id TEXT PRIMARY KEY,
+      role_name TEXT NOT NULL UNIQUE,
+      daily_rate REAL NOT NULL DEFAULT 0,
+      currency_code TEXT NOT NULL DEFAULT 'YER',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL
+    );
+  ''';
+
+  static Future<void> _seedDefaultWorkerRates(Database db) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    final defaults = [
+      {'id': 'role_worker', 'role_name': 'عامل', 'daily_rate': 10000.0},
+      {'id': 'role_pourer', 'role_name': 'صباب', 'daily_rate': 12000.0},
+      {'id': 'role_helper', 'role_name': 'مساعد بناء', 'daily_rate': 12000.0},
+      {'id': 'role_mason', 'role_name': 'بناء', 'daily_rate': 18000.0},
+      {'id': 'role_foreman', 'role_name': 'معلم', 'daily_rate': 25000.0},
+      {'id': 'role_blacksmith', 'role_name': 'حداد', 'daily_rate': 20000.0},
+      {'id': 'role_carpenter', 'role_name': 'نجار', 'daily_rate': 20000.0},
+      {'id': 'role_guard', 'role_name': 'حارس', 'daily_rate': 8000.0},
+    ];
+
+    for (final item in defaults) {
+      await db.insert(
+        'worker_rates',
+        {
+          ...item,
+          'currency_code': 'YER',
+          'is_active': 1,
+          'updated_at': now,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  }
+
   Future<Database> get database async {
     if (_db != null) return _db!;
 
@@ -48,7 +86,7 @@ class AppDatabase {
 
     _db = await openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async {
         final sql = await rootBundle.loadString('database/schema.sql');
@@ -57,17 +95,25 @@ class AppDatabase {
         }
         await db.execute(_syncQueueSql);
         await db.execute(_syncQueueIndexSql);
+        await db.execute(_workerRatesSql);
+        await _seedDefaultWorkerRates(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
           await db.execute(_syncQueueSql);
           await db.execute(_syncQueueIndexSql);
         }
+        if (oldVersion < 3) {
+          await db.execute(_workerRatesSql);
+          await _seedDefaultWorkerRates(db);
+        }
       },
       onOpen: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
         await db.execute(_syncQueueSql);
         await db.execute(_syncQueueIndexSql);
+        await db.execute(_workerRatesSql);
+        await _seedDefaultWorkerRates(db);
       },
     );
     return _db!;

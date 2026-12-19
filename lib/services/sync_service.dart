@@ -29,6 +29,81 @@ class SyncService {
     'journal_lines',
   ];
 
+  // Columns allowed in Supabase public tables (prevents PGRST204 / column errors)
+  static const Map<String, Set<String>> _allowedColumns = {
+    'projects': {
+      'id',
+      'name',
+      'base_currency_code',
+      'updated_at',
+      'device_id',
+      'is_deleted',
+    },
+    'accounts': {
+      'id',
+      'code',
+      'name_ar',
+      'account_type',
+      'updated_at',
+      'device_id',
+      'is_deleted',
+    },
+    'journal_entries': {
+      'id',
+      'project_id',
+      'phase_id',
+      'period_id',
+      'entry_no',
+      'entry_date',
+      'description',
+      'source_type',
+      'source_id',
+      'status',
+      'posted_at',
+      'updated_at',
+      'device_id',
+      'is_deleted',
+    },
+    'transactions': {
+      'id',
+      'project_id',
+      'phase_id',
+      'period_id',
+      'transaction_date',
+      'transaction_type',
+      'description',
+      'party_id',
+      'currency_code',
+      'amount',
+      'exchange_rate',
+      'base_amount',
+      'payment_account_id',
+      'expense_account_id',
+      'journal_entry_id',
+      'reference_no',
+      'updated_at',
+      'device_id',
+      'is_deleted',
+    },
+    'journal_lines': {
+      'id',
+      'journal_entry_id',
+      'line_no',
+      'account_id',
+      'party_id',
+      'description',
+      'currency_code',
+      'debit',
+      'credit',
+      'exchange_rate',
+      'base_debit',
+      'base_credit',
+      'updated_at',
+      'device_id',
+      'is_deleted',
+    },
+  };
+
   bool get isConfigured {
     try {
       Supabase.instance.client;
@@ -59,6 +134,24 @@ class SyncService {
       'created_at': DateTime.now().toUtc().toIso8601String(),
       'attempts': 0,
     });
+  }
+
+  Map<String, dynamic> _sanitizePayload(
+    String table,
+    Map<String, dynamic> raw,
+    String recordId,
+    bool isDeleted,
+  ) {
+    final allowed = _allowedColumns[table];
+    final cleaned = <String, dynamic>{};
+    for (final entry in raw.entries) {
+      if (allowed != null && !allowed.contains(entry.key)) continue;
+      cleaned[entry.key] = entry.value;
+    }
+    cleaned['id'] = recordId;
+    cleaned['is_deleted'] = isDeleted;
+    cleaned['updated_at'] = DateTime.now().toUtc().toIso8601String();
+    return cleaned;
   }
 
   Future<SyncResult> syncNow({String? lastPulledIso}) async {
@@ -97,11 +190,14 @@ class SyncService {
         try {
           final decoded =
               jsonDecode(row['payload_json'] as String) as Map<String, dynamic>;
-          decoded['id'] = recordId;
-          decoded['is_deleted'] = operation == 'delete';
-          decoded['updated_at'] ??= DateTime.now().toUtc().toIso8601String();
+          final payload = _sanitizePayload(
+            table,
+            decoded,
+            recordId,
+            operation == 'delete',
+          );
 
-          await client.from(table).upsert(decoded, onConflict: 'id');
+          await client.from(table).upsert(payload, onConflict: 'id');
 
           await db.delete('sync_queue', where: 'id = ?', whereArgs: [queueId]);
           pushed++;

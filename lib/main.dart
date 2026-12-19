@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,13 +13,21 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   if (_supabaseUrl.isNotEmpty && _supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(
-      url: _supabaseUrl,
-      anonKey: _supabaseAnonKey,
-    );
+    try {
+      await Supabase.initialize(
+        url: _supabaseUrl,
+        anonKey: _supabaseAnonKey,
+      ).timeout(const Duration(seconds: 6));
+    } catch (e) {
+      debugPrint('Supabase init skipped: $e');
+    }
   }
 
-  await AppDatabase.instance.database;
+  try {
+    await AppDatabase.instance.database.timeout(const Duration(seconds: 10));
+  } catch (e) {
+    debugPrint('Database init warning: $e');
+  }
 
   if (!kIsWeb) {
     await SystemChrome.setPreferredOrientations([
